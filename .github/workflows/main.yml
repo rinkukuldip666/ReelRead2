@@ -1,0 +1,45 @@
+name: Build APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip the newest project zip
+        run: |
+          best=""
+          bt=0
+          for z in ReelRead*.zip; do
+            t=$(git log -1 --format=%ct -- "$z")
+            if [ "$t" -gt "$bt" ]; then bt=$t; best="$z"; fi
+          done
+          echo "Using $best"
+          unzip -q -o "$best"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Build debug APK
+        working-directory: ReelRead
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReelRead-debug-apk
+          path: ReelRead/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK as a release
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: ReelRead build ${{ github.run_number }}
+          files: ReelRead/app/build/outputs/apk/debug/app-debug.apk
